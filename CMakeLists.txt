@@ -27,6 +27,7 @@ set(SOURCES
   src/widgets/button.cpp
   src/widgets/label.cpp
   src/widgets/icon.cpp
+  src/modules/preset-picker.cpp
 )
 
 add_library(hypr-coat SHARED ${SOURCES})

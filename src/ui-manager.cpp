@@ -13,38 +13,11 @@
 
 std::unique_ptr<UIManager> g_pUIManager;
 
+#include "modules/preset-picker.hpp"
+
 UIManager::UIManager() {
-    // Panel background with rounded corners
-    auto panel = std::make_shared<Box>(
-        Vector2D(500, 10),
-        Vector2D(260, 50),
-        CHyprColor(0.1, 0.1, 0.15, 0.9),
-        12.0f);
-    addElement(panel);
-    
-    // Music Button
-    addElement(std::make_shared<Button>(
-        Vector2D(510, 15),
-        Vector2D(115, 40),
-        CHyprColor(0.2, 0.5, 0.3, 1.0),
-        "Music",
-        [](){
-            HyprlandAPI::invokeHyprctlCommand(
-                "dispatch", "exec easyeffects -l Music");
-        },
-        8.0f));
-    
-    // Gaming Button
-    addElement(std::make_shared<Button>(
-        Vector2D(635, 15),
-        Vector2D(115, 40),
-        CHyprColor(0.5, 0.2, 0.3, 1.0),
-        "Gaming",
-        [](){
-            HyprlandAPI::invokeHyprctlCommand(
-                "dispatch", "exec easyeffects -l Gaming");
-        },
-        8.0f));
+    // Add the dynamic Preset Picker module
+    addElement(std::make_shared<PresetPicker>());
 }
 
 UIManager::~UIManager() {}
@@ -224,6 +197,7 @@ void UIManager::onMouseMove(const Vector2D& pos) {
                 el->onMouseEnter();
                 needsDamage = true;
             }
+            el->onMouseMove(localPos);
         } else {
             if (wasHovered) {
                 el->onMouseLeave();

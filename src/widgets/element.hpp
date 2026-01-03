@@ -15,6 +15,7 @@ public:
     bool isHovered() const { return m_hovered; }
     virtual bool onMouseDown(const Vector2D& pos) { return false; }
     virtual bool onMouseUp(const Vector2D& pos) { return false; }
+    virtual void onMouseMove(const Vector2D& pos) {}
     virtual void onMouseEnter() {}
     virtual void onMouseLeave() {}
 
