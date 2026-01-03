@@ -24,11 +24,16 @@ set(SOURCES
   src/renderer.cpp
   src/ui-manager.cpp
   src/pass-element.cpp
+  src/core/layout.cpp
   src/widgets/element.cpp
   src/widgets/box.cpp
   src/widgets/button.cpp
   src/widgets/label.cpp
   src/widgets/icon.cpp
+  src/widgets/panel.cpp
+  src/widgets/radial-menu.cpp
+  src/widgets/slider.cpp
+  src/widgets/toggle.cpp
   src/helpers/draw_utils.cpp
   src/modules/preset-picker.cpp
   src/managers/asset-manager.cpp
