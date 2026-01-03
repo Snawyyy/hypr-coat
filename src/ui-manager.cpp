@@ -24,7 +24,19 @@ UIManager::UIManager() {
 }
 
 UIManager::~UIManager() {
-    // Resources are automatically cleaned up by unique_ptr
+    // Unregister hooks first to prevent callbacks during destruction
+    m_renderHook.reset();
+    m_preRenderHook.reset();
+    m_mouseMoveHook.reset();
+    m_mouseButtonHook.reset();
+    
+    // Clear elements (triggers PresetPicker destructor which stops threads)
+    m_elements.clear();
+    
+    // Now safe to destroy Cairo resources
+    m_pCairoContext.reset();
+    m_pCairoSurface.reset();
+    m_renderer.reset();
 }
 
 static void onRender(void* self, SCallbackInfo& info, std::any data) {

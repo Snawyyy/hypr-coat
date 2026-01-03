@@ -46,10 +46,27 @@ PresetPicker::PresetPicker() {
 
 PresetPicker::~PresetPicker() {
     m_stopFetch = true;
+    
+    // Close write-end first to unblock any poll() in the thread
+    if (m_eventFd[1] >= 0) {
+        close(m_eventFd[1]);
+        m_eventFd[1] = -1;
+    }
+    
+    // Now safe to join the thread
     if (m_fetchThread.joinable()) m_fetchThread.join(); 
-    if (m_eventSource) wl_event_source_remove(m_eventSource);
-    close(m_eventFd[0]);
-    close(m_eventFd[1]);
+    
+    // Remove event source after thread is done
+    if (m_eventSource) {
+        wl_event_source_remove(m_eventSource);
+        m_eventSource = nullptr;
+    }
+    
+    // Close read-end last
+    if (m_eventFd[0] >= 0) {
+        close(m_eventFd[0]);
+        m_eventFd[0] = -1;
+    }
 }
 
 void PresetPicker::toggle() {

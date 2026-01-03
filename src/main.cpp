@@ -50,12 +50,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 APICALL EXPORT void PLUGIN_EXIT() {
     Debug::log(LOG, "[HYPR-COAT] Unloading plugin...");
     
-    // Remove our pass elements from the render queue before unloading
+    // IMPORTANT: Destroy UIManager first - this clears hooks 
+    // and stops threads BEFORE we touch the render pass
+    g_pUIManager.reset();
+    
+    // Remove our pass elements from the render queue after UIManager is gone
     if (g_pHyprRenderer) {
         g_pHyprRenderer->m_renderPass.removeAllOfType("CoatPassElement");
     }
     
     HyprlandAPI::removeDispatcher(PHANDLE, "coat:toggle");
-    g_pUIManager.reset();
     Debug::log(LOG, "[HYPR-COAT] Plugin unloaded");
 }
