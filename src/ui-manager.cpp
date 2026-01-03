@@ -50,8 +50,34 @@ UIManager::UIManager() {
 UIManager::~UIManager() {}
 
 static void onRender(void* self, SCallbackInfo& info, std::any data) {
-    if (g_pUIManager) {
+    if (!g_pUIManager) return;
+    
+    try {
+        // Check render stage - render at RENDER_POST_WINDOWS (before cursor)
+        // Cursor is rendered AFTER RENDER_POST_WINDOWS and BEFORE RENDER_LAST_MOMENT
+        auto stage = std::any_cast<eRenderStage>(data);
+        if (stage != RENDER_POST_WINDOWS) return;
+        
+        // Check if we should render on this monitor (set by preRender)
+        if (!g_pUIManager->shouldRenderOnCurrentMonitor()) return;
+        
         g_pUIManager->render();
+    } catch (const std::bad_any_cast& e) {
+        // Type mismatch - silently ignore
+    }
+}
+
+static void onPreRender(void* self, SCallbackInfo& info, std::any data) {
+    if (!g_pUIManager) return;
+    
+    try {
+        // preRender passes PHLMONITOR
+        auto pMonitor = std::any_cast<PHLMONITOR>(data);
+        if (pMonitor) {
+            g_pUIManager->setCurrentMonitor(pMonitor);
+        }
+    } catch (const std::bad_any_cast& e) {
+        // Type mismatch - silently ignore
     }
 }
 
@@ -74,6 +100,8 @@ static void onMouseMoveHook(void* self, SCallbackInfo& info, std::any data) {
 
 void UIManager::init() {
     Debug::log(LOG, "[HYPR-COAT] UIManager::init() called");
+    m_preRenderHook = HyprlandAPI::registerCallbackDynamic(
+        PHANDLE, "preRender", onPreRender);
     m_renderHook = HyprlandAPI::registerCallbackDynamic(
         PHANDLE, "render", onRender);
     m_mouseButtonHook = HyprlandAPI::registerCallbackDynamic(
@@ -82,11 +110,30 @@ void UIManager::init() {
         PHANDLE, "mouseMove", onMouseMoveHook);
 }
 
+void UIManager::setCurrentMonitor(PHLMONITOR pMonitor) {
+    m_currentFrameMonitor = pMonitor;
+}
+
+bool UIManager::shouldRenderOnCurrentMonitor() const {
+    // Only render on primary monitor (ID 0)
+    if (!m_currentFrameMonitor) return false;
+    return m_currentFrameMonitor->m_id == 0;
+}
+
 void UIManager::render() {
     // Request damage for UI area if needed
     if (m_needsDamage) {
-        CBox uiBox = {500, 10, 260, 50};
-        g_pHyprRenderer->damageBox(uiBox);
+        // damageBox expects GLOBAL coordinates
+        // Get monitor 0's position and add to local UI coords
+        if (!g_pCompositor->m_monitors.empty()) {
+            auto pMon = g_pCompositor->m_monitors[0];
+            if (pMon) {
+                double globalX = pMon->m_position.x + 500;
+                double globalY = pMon->m_position.y + 10;
+                CBox uiBox = {globalX, globalY, 260, 50};
+                g_pHyprRenderer->damageBox(uiBox);
+            }
+        }
         m_needsDamage = false;
     }
     
@@ -149,12 +196,30 @@ void UIManager::damageUI() {
     m_needsDamage = true;
 }
 
+Vector2D UIManager::globalToLocal(const Vector2D& globalPos) const {
+    // Convert global mouse position to monitor-local coordinates
+    // Get the target monitor (ID 0)
+    if (g_pCompositor->m_monitors.empty()) return globalPos;
+    
+    auto pMonitor = g_pCompositor->m_monitors[0];
+    if (!pMonitor) return globalPos;
+    
+    // Subtract monitor's global position
+    return {
+        globalPos.x - pMonitor->m_position.x,
+        globalPos.y - pMonitor->m_position.y
+    };
+}
+
 void UIManager::onMouseMove(const Vector2D& pos) {
+    // Convert global to local coordinates
+    Vector2D localPos = globalToLocal(pos);
+    
     bool needsDamage = false;
     
     for (auto& el : m_elements) {
         bool wasHovered = el->isHovered(); 
-        if (el->contains(pos)) {
+        if (el->contains(localPos)) {
             if (!wasHovered) {
                 el->onMouseEnter();
                 needsDamage = true;
@@ -175,11 +240,15 @@ void UIManager::onMouseMove(const Vector2D& pos) {
 
 void UIManager::onMouseClick(
     const Vector2D& pos, int button, bool press) {
+    // Convert global to local coordinates
+    Vector2D localPos = globalToLocal(pos);
+    
     for (auto& el : m_elements) {
-        if (el->contains(pos)) {
-            if (press) el->onMouseDown(pos);
-            else el->onMouseUp(pos);
+        if (el->contains(localPos)) {
+            if (press) el->onMouseDown(localPos);
+            else el->onMouseUp(localPos);
             return;
         }
     }
 }
+
