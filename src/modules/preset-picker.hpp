@@ -20,6 +20,8 @@ public:
     void onMouseEnter() override;
     void onMouseLeave() override;
     void onMouseMove(const Vector2D& pos) override;
+    void refresh() override;
+    void toggle() override;
 
     void refreshPresets();
     int onEvent(int fd, uint32_t mask);
@@ -36,4 +38,6 @@ private:
 
     void fetchPresetsAsync();
     void buildUI();
+
+    Vector2D m_center = {0, 0};
 };

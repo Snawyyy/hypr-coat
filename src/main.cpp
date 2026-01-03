@@ -33,6 +33,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_pUIManager = std::make_unique<UIManager>();
     g_pUIManager->init();
 
+    // Register dispatcher
+    HyprlandAPI::addDispatcherV2(PHANDLE, "coat:toggle", [](std::string args) {
+        if (g_pUIManager) {
+            std::string target = args.empty() ? "presets" : args;
+            g_pUIManager->toggleElement(target);
+        }
+        return SDispatchResult{};
+    });
+
     Debug::log(LOG, "[HYPR-COAT] Initialized successfully");
 
     return {NAME, DESCRIPTION, AUTHOR, VERSION};
@@ -40,6 +49,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
 APICALL EXPORT void PLUGIN_EXIT() {
     Debug::log(LOG, "[HYPR-COAT] Unloading plugin...");
+    HyprlandAPI::removeDispatcher(PHANDLE, "coat:toggle");
     g_pUIManager.reset();
     Debug::log(LOG, "[HYPR-COAT] Plugin unloaded");
 }

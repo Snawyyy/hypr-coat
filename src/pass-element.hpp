@@ -1,6 +1,7 @@
 #pragma once
 
 #include <hyprland/src/render/pass/PassElement.hpp>
+#include <hyprland/src/helpers/Monitor.hpp>
 
 class UIManager;
 
@@ -12,6 +13,7 @@ class CoatPassElement : public IPassElement {
  public:
   struct SCoatData {
     UIManager* manager = nullptr;
+    PHLMONITOR pMonitor = nullptr;
     float a = 1.0f;
   };
 

@@ -19,22 +19,22 @@ public:
     ~UIManager();
 
     void init();
-    void render();  // Adds pass element to render queue
+    void render(PHLMONITOR pMonitor); 
     void renderPass(PHLMONITOR pMonitor, float alpha);  // Actual rendering
-    void damageUI();  // Request redraw of UI area
+    void damageUI(PHLMONITOR pMonitor = nullptr);  // Request redraw of UI area
     void onMonitorLayoutChanged();
-    
-    // Monitor control for multi-monitor rendering
-    void setCurrentMonitor(PHLMONITOR pMonitor);
-    bool shouldRenderOnCurrentMonitor() const;
     
     // Input handling
     void onMouseMove(const Vector2D& pos);
     void onMouseClick(const Vector2D& pos, int button, bool press);
-    Vector2D globalToLocal(const Vector2D& globalPos) const;
+    Vector2D globalToLocal(const Vector2D& globalPos, PHLMONITOR pMonitor) const;
 
     void addElement(std::shared_ptr<Element> element);
-    CBox getFullBounds() const;
+    CBox getFullBounds(PHLMONITOR pMonitor) const;
+    
+    void setClickThrough(bool ct);
+    bool isClickThrough() const;
+    void toggleElement(const std::string& name);
 
 private:
     std::vector<std::shared_ptr<Element>> m_elements;
@@ -49,6 +49,7 @@ private:
     std::unique_ptr<Renderer> m_renderer;
     bool m_needsDamage = true;
     bool m_textureDirty = true;
+    bool m_clickThrough = true;
     
     cairo_surface_t* m_pCairoSurface = nullptr;
     cairo_t* m_pCairoContext = nullptr;

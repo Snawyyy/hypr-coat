@@ -1,4 +1,5 @@
 #include "button.hpp"
+#include "../ui-manager.hpp"
 #include <pango/pangocairo.h>
 #include <cmath>
 
@@ -76,6 +77,7 @@ void Button::draw(cairo_t* cr) {
 
 bool Button::onMouseDown(const Vector2D& pos) {
     m_pressed = true;
+    if (g_pUIManager) g_pUIManager->damageUI();
     return true;
 }
 
@@ -84,14 +86,17 @@ bool Button::onMouseUp(const Vector2D& pos) {
         m_onClick();
     }
     m_pressed = false;
+    if (g_pUIManager) g_pUIManager->damageUI();
     return true;
 }
 
 void Button::onMouseEnter() {
     m_hovered = true;
+    if (g_pUIManager) g_pUIManager->damageUI();
 }
 
 void Button::onMouseLeave() {
     m_hovered = false;
     m_pressed = false;
+    if (g_pUIManager) g_pUIManager->damageUI();
 }

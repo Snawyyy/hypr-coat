@@ -1,10 +1,12 @@
 #include "preset-picker.hpp"
+#include "../widgets/element.hpp"
 #include "../widgets/box.hpp"
 #include "../widgets/button.hpp"
 #include "../widgets/label.hpp"
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/helpers/Monitor.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
+#include <hyprland/src/managers/input/InputManager.hpp>
 #include <cstdio>
 #include <iostream>
 #include <sstream>
@@ -19,16 +21,13 @@ static int handlePresetEvent(int fd, uint32_t mask, void* data) {
 }
 
 PresetPicker::PresetPicker() {
+    this->setVisible(false);
+    
     if (pipe(m_eventFd) != 0) {
         Debug::log(ERR, "[HYPR-COAT] Failed to create preset-picker pipe");
     } else {
-        // Set read end to non-blocking
         fcntl(m_eventFd[0], F_SETFL, O_NONBLOCK);
-        
-        if (!g_pCompositor || !g_pCompositor->m_wlDisplay) {
-            Debug::log(ERR, "[HYPR-COAT] Compositor or wlDisplay not available for event loop setup.");
-            // Handle error or defer setup if possible
-        } else {
+        if (g_pCompositor && g_pCompositor->m_wlDisplay) {
             wl_event_loop* loop = wl_display_get_event_loop(g_pCompositor->m_wlDisplay);
             m_eventSource = wl_event_loop_add_fd(
                 loop, m_eventFd[0], WL_EVENT_READABLE, handlePresetEvent, this);
@@ -39,14 +38,31 @@ PresetPicker::PresetPicker() {
 }
 
 PresetPicker::~PresetPicker() {
-    if (m_fetchThread.joinable()) {
-        m_fetchThread.join();
-    }
-    if (m_eventSource) {
-        wl_event_source_remove(m_eventSource);
-    }
+    if (m_fetchThread.joinable()) m_fetchThread.join();
+    if (m_eventSource) wl_event_source_remove(m_eventSource);
     close(m_eventFd[0]);
     close(m_eventFd[1]);
+}
+
+void PresetPicker::toggle() {
+    this->setVisible(!this->isVisible());
+    
+    if (this->isVisible()) {
+        Vector2D mousePos = g_pInputManager->getMouseCoordsInternal();
+        PHLMONITOR mon = g_pCompositor->getMonitorFromVector(mousePos);
+        if (!mon) mon = g_pCompositor->m_lastMonitor.lock();
+        if (!mon && !g_pCompositor->m_monitors.empty()) mon = g_pCompositor->m_monitors[0];
+        
+        this->setMonitor(mon);
+        if (mon) {
+            m_center = { mousePos.x - mon->m_position.x, mousePos.y - mon->m_position.y };
+        } else {
+            m_center = { 1920/2.0, 1080/2.0 };
+        }
+        buildUI();
+    }
+    
+    if (g_pUIManager) g_pUIManager->damageUI();
 }
 
 void PresetPicker::fetchPresetsAsync() {
@@ -57,19 +73,18 @@ void PresetPicker::fetchPresetsAsync() {
 
     m_fetchThread = std::thread([this]() {
         std::vector<std::string> presets;
-        std::string cmd = "easyeffects -p";
-        FILE* pipe = popen(cmd.c_str(), "r");
-        
-        if (pipe) {
+        FILE* p = popen("easyeffects -p", "r");
+        if (p) {
             char buffer[128];
             bool inOutputPresets = false;
-            while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+            while (fgets(buffer, sizeof(buffer), p) != nullptr) {
                 std::string line(buffer);
                 while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
                 if (line.find("Output presets:") != std::string::npos) { inOutputPresets = true; continue; }
-                if (line.empty()) continue;
-                if (line.find("Input presets:") != std::string::npos) break;
-                
+                if (line.empty() || line.find("Input presets:") != std::string::npos) {
+                    if (inOutputPresets && line.find("Input presets:") != std::string::npos) break;
+                    continue;
+                }
                 if (inOutputPresets) {
                     std::stringstream ss(line);
                     int id;
@@ -80,15 +95,12 @@ void PresetPicker::fetchPresetsAsync() {
                     }
                 }
             }
-            pclose(pipe);
+            pclose(p);
         }
-
-        // Signal completion to main thread
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_fetchedPresets = presets;
         }
-
         char c = 1;
         write(m_eventFd[1], &c, 1);
         m_isFetching = false;
@@ -98,8 +110,7 @@ void PresetPicker::fetchPresetsAsync() {
 int PresetPicker::onEvent(int fd, uint32_t mask) {
     if (mask & WL_EVENT_READABLE) {
         char buf[8];
-        while (read(fd, buf, sizeof(buf)) > 0); // Drain pipe
-        
+        while (read(fd, buf, sizeof(buf)) > 0);
         buildUI();
         if (g_pUIManager) g_pUIManager->damageUI();
     }
@@ -114,125 +125,91 @@ void PresetPicker::buildUI() {
         std::lock_guard<std::mutex> lock(m_mutex);
         presets = m_fetchedPresets;
     }
-    
-    if (presets.empty()) {
-        presets.push_back("Loading...");
-    }
-    
-    // Default screen center
-    Vector2D screenSize = {1920, 1080}; 
-    if (!g_pCompositor->m_monitors.empty() && g_pCompositor->m_monitors[0]) {
-        screenSize = g_pCompositor->m_monitors[0]->m_size;
-    }
-    
-    float buttonHeight = 40.0f;
-    float buttonWidth = 200.0f;
-    float padding = 10.0f;
-    float headerHeight = 40.0f;
-    
-    float totalHeight = headerHeight + (presets.size() * (buttonHeight + padding)) + padding;
-    float totalWidth = buttonWidth + (padding * 2);
-    
-    Vector2D centerPos = {
-        std::round((screenSize.x - totalWidth) / 2.0),
-        std::round((screenSize.y - totalHeight) / 2.0)
-    };
-    
-    m_pos = centerPos;
-    m_size = {totalWidth, totalHeight};
 
-    m_children.push_back(std::make_shared<Box>(
-        centerPos, Vector2D(totalWidth, totalHeight),
-        CHyprColor(0.1, 0.1, 0.15, 0.95), 16.0f
-    ));
+    if (presets.empty()) presets.push_back("Loading...");
+    
+    Vector2D center = m_center;
+    float radius = 120.0f; // Smaller radius
+    float buttonWidth = 140.0f;
+    float buttonHeight = 35.0f;
     
     m_children.push_back(std::make_shared<Label>(
-        Vector2D(centerPos.x + padding, centerPos.y + 10),
-        "Audio Profiles", CHyprColor(0.9, 0.9, 0.9, 1.0), 16
+        Vector2D(center.x - 50, center.y - 8),
+        "Audio Profiles", CHyprColor(1.0, 1.0, 1.0, 0.7), 14
     ));
-    
-    float currentY = centerPos.y + headerHeight;
-    for (const auto& preset : presets) {
+
+    for (size_t i = 0; i < presets.size(); ++i) {
+        float angle = (i * 2.0 * M_PI / presets.size()) - M_PI / 2.0;
+        float x = center.x + radius * std::cos(angle) - (buttonWidth / 2.0);
+        float y = center.y + radius * std::sin(angle) - (buttonHeight / 2.0);
+        
+        const auto& preset = presets[i];
         m_children.push_back(std::make_shared<Button>(
-            Vector2D(centerPos.x + padding, currentY),
-            Vector2D(buttonWidth, buttonHeight),
-            CHyprColor(0.2, 0.2, 0.25, 1.0),
-            preset,
-            [preset]() {
+            Vector2D(x, y), Vector2D(buttonWidth, buttonHeight),
+            CHyprColor(0.12, 0.12, 0.18, 0.95), preset,
+            [this, preset]() {
                 if (preset == "Loading...") return;
                 std::string cmd = "exec easyeffects -l \"" + preset + "\"";
                 HyprlandAPI::invokeHyprctlCommand("dispatch", cmd);
-            },
-            8.0f
-        ));
-        currentY += buttonHeight + padding;
+                this->setVisible(false);
+                if (g_pUIManager) g_pUIManager->damageUI();
+            }, 10.0f));
     }
+    
+    m_pos = { center.x - radius - buttonWidth, center.y - radius - buttonHeight };
+    m_size = { (radius + buttonWidth) * 2, (radius + buttonHeight) * 2 };
 }
 
 void PresetPicker::refreshPresets() {
     fetchPresetsAsync();
-    buildUI(); // Show "Loading..." or old content while fetching
+    buildUI();
+}
+
+void PresetPicker::refresh() {
+    buildUI();
 }
 
 void PresetPicker::draw(cairo_t* cr) {
-    for (auto& child : m_children) {
-        child->draw(cr);
-    }
+    PHLMONITOR mon = this->getMonitor();
+    if (!mon) return;
+
+    Vector2D center = m_center;
+    float radius = 120.0f;
+
+    cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.15);
+    cairo_set_line_width(cr, 1.5);
+    cairo_new_path(cr);
+    cairo_arc(cr, center.x, center.y, radius, 0, 2 * M_PI);
+    cairo_stroke(cr);
+
+    for (auto& child : m_children) if (child) child->draw(cr);
 }
 
 bool PresetPicker::onMouseDown(const Vector2D& pos) {
-    // If click is outside our bounds, maybe close? 
-    // For now just handle children
     if (!contains(pos)) return false;
-
-    bool handled = false;
-    for (auto& child : m_children) {
-        if (child->contains(pos)) {
-            if (child->onMouseDown(pos)) handled = true;
-        }
-    }
-    return handled;
+    for (auto& child : m_children) if (child && child->contains(pos) && child->onMouseDown(pos)) return true;
+    return false;
 }
 
 bool PresetPicker::onMouseUp(const Vector2D& pos) {
-    bool handled = false;
-    for (auto& child : m_children) {
-        if (child->contains(pos)) {
-            if (child->onMouseUp(pos)) handled = true;
-        }
-    }
-    return handled;
+    for (auto& child : m_children) if (child && child->contains(pos) && child->onMouseUp(pos)) return true;
+    return false;
 }
 
-void PresetPicker::onMouseEnter() {
-    m_hovered = true;
-}
+void PresetPicker::onMouseEnter() { m_hovered = true; }
 
 void PresetPicker::onMouseLeave() {
     m_hovered = false;
-    for (auto& child : m_children) {
-        if (child->isHovered()) {
-           child->onMouseLeave();
-        }
-    }
+    for (auto& child : m_children) if (child && child->isHovered()) child->onMouseLeave();
 }
 
 void PresetPicker::onMouseMove(const Vector2D& pos) {
     if (!contains(pos)) return;
-    
     for (auto& child : m_children) {
-        bool childWasHovered = child->isHovered();
-        bool childContains = child->contains(pos);
-        
-        if (childContains) {
-            if (!childWasHovered) {
-                child->onMouseEnter();
-            }
-            child->onMouseMove(pos);
-        } else {
-            if (childWasHovered) {
-                child->onMouseLeave();
-            }
-        }
+        if (!child) continue;
+        bool was = child->isHovered(), it = child->contains(pos);
+        if (it && !was) child->onMouseEnter();
+        else if (!it && was) child->onMouseLeave();
+        if (it) child->onMouseMove(pos);
     }
 }
