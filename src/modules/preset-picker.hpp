@@ -3,10 +3,15 @@
 #include <vector>
 #include <memory>
 #include <string>
+#include <thread>
+#include <mutex>
+#include <atomic>
+#include <wayland-server-core.h>
 
 class PresetPicker : public Element {
 public:
     PresetPicker();
+    ~PresetPicker();
     
     // Element overrides
     void draw(cairo_t* cr) override;
@@ -17,9 +22,18 @@ public:
     void onMouseMove(const Vector2D& pos) override;
 
     void refreshPresets();
+    int onEvent(int fd, uint32_t mask);
 
 private:
     std::vector<std::shared_ptr<Element>> m_children;
-    std::vector<std::string> fetchPresets();
+    std::vector<std::string> m_fetchedPresets;
+    std::mutex m_mutex;
+    std::thread m_fetchThread;
+    
+    int m_eventFd[2];
+    wl_event_source* m_eventSource = nullptr;
+    std::atomic<bool> m_isFetching{false};
+
+    void fetchPresetsAsync();
     void buildUI();
 };
