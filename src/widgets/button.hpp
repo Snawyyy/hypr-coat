@@ -22,6 +22,11 @@ public:
     void onMouseEnter() override;
     void onMouseLeave() override;
 
+    void setIcons(const std::string& normal, const std::string& active) {
+        m_iconPath = normal;
+        m_activeIconPath = active;
+    }
+
 private:
     void drawRoundedRect(cairo_t* cr, double x, double y, double w, double h, double r);
 
@@ -30,5 +35,7 @@ private:
     Callback m_onClick;
     float m_borderRadius;
     bool m_pressed = false;
+    std::string m_iconPath = "";
+    std::string m_activeIconPath = "";
 };
 
