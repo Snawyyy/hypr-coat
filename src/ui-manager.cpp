@@ -39,7 +39,7 @@ UIManager::~UIManager() {
     m_renderer.reset();
 }
 
-static void onRender(void* self, SCallbackInfo& info, std::any data) {
+static void onRender(void* /*self*/, SCallbackInfo& /*info*/, std::any data) {
     if (!g_pUIManager) return;
     
     try {
@@ -53,7 +53,7 @@ static void onRender(void* self, SCallbackInfo& info, std::any data) {
     } catch (const std::bad_any_cast& e) {}
 }
 
-static void onMouseButtonHook(void* self, SCallbackInfo& info, std::any data) {
+static void onMouseButtonHook(void* /*self*/, SCallbackInfo& info, std::any /*data*/) {
     if (!g_pUIManager) return;
     
     Vector2D mousePos = g_pInputManager->getMouseCoordsInternal();
@@ -70,7 +70,7 @@ static void onMouseButtonHook(void* self, SCallbackInfo& info, std::any data) {
     g_pUIManager->onMouseClick(mousePos, 0, false);
 }
 
-static void onMouseMoveHook(void* self, SCallbackInfo& info, std::any data) {
+static void onMouseMoveHook(void* /*self*/, SCallbackInfo& /*info*/, std::any /*data*/) {
     if (!g_pUIManager) return;
     Vector2D mousePos = g_pInputManager->getMouseCoordsInternal();
     g_pUIManager->onMouseMove(mousePos);
@@ -126,7 +126,7 @@ void UIManager::render(PHLMONITOR pMonitor) {
     g_pHyprRenderer->m_renderPass.add(makeUnique<CoatPassElement>(data));
 }
 
-void UIManager::renderPass(PHLMONITOR pMonitor, float alpha) {
+void UIManager::renderPass(PHLMONITOR pMonitor, float /*alpha*/) {
     if (!pMonitor) return;
 
     int w = pMonitor->m_size.x;
@@ -236,7 +236,7 @@ void UIManager::onMouseMove(const Vector2D& pos) {
     if (needsDamage) damageUI(pMonitor);
 }
 
-void UIManager::onMouseClick(const Vector2D& pos, int button, bool press) {
+void UIManager::onMouseClick(const Vector2D& pos, int /*button*/, bool press) {
     auto pMonitor = g_pCompositor->getMonitorFromVector(pos);
     if (!pMonitor) return;
 

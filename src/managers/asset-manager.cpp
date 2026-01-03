@@ -1,17 +1,6 @@
 #include "asset-manager.hpp"
 #include <filesystem>
 
-static AssetManager* INSTANCE = nullptr;
-
-AssetManager* AssetManager::get() {
-  if (!INSTANCE) INSTANCE = new AssetManager();
-  return INSTANCE;
-}
-
-AssetManager::~AssetManager() {
-  clear();
-}
-
 cairo_surface_t* AssetManager::getAsset(const std::string& path) {
   std::lock_guard<std::mutex> lock(m_mutex);
 
@@ -34,11 +23,15 @@ cairo_surface_t* AssetManager::getAsset(const std::string& path) {
   return surface;
 }
 
+AssetManager::~AssetManager() {
+  clear();
+}
+
 void AssetManager::clear() {
   std::lock_guard<std::mutex> lock(m_mutex);
-  for (auto& pair : m_surfaces) {
-    if (pair.second) {
-      cairo_surface_destroy(pair.second);
+  for (auto& [key, surface] : m_surfaces) {
+    if (surface) {
+      cairo_surface_destroy(surface);
     }
   }
   m_surfaces.clear();

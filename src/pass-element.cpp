@@ -5,7 +5,7 @@
 CoatPassElement::CoatPassElement(const SCoatData& data)
     : m_data(data) {}
 
-void CoatPassElement::draw(const CRegion& damage) {
+void CoatPassElement::draw(const CRegion& /*damage*/) {
   if (m_data.manager && m_data.pMonitor) {
     m_data.manager->renderPass(m_data.pMonitor, m_data.a);
   }

@@ -32,7 +32,7 @@ void Button::drawRoundedRect(
 
 void Button::draw(cairo_t* cr) {
     std::string currentIcon = (m_pressed || m_hovered) && !m_activeIconPath.empty() ? m_activeIconPath : m_iconPath;
-    cairo_surface_t* surf = AssetManager::get()->getAsset(currentIcon);
+    cairo_surface_t* surf = AssetManager::get().getAsset(currentIcon);
 
     if (surf) {
         double imgW = cairo_image_surface_get_width(surf);
@@ -71,7 +71,7 @@ void Button::draw(cairo_t* cr) {
     }
 }
 
-bool Button::onMouseDown(const Vector2D& pos) {
+bool Button::onMouseDown(const Vector2D& /*pos*/) {
     m_pressed = true;
     if (g_pUIManager) g_pUIManager->damageUI();
     return true;

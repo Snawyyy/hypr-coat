@@ -15,9 +15,9 @@ public:
     virtual void draw(cairo_t* cr) = 0;
     
     bool isHovered() const { return m_hovered; }
-    virtual bool onMouseDown(const Vector2D& pos) { return false; }
-    virtual bool onMouseUp(const Vector2D& pos) { return false; }
-    virtual void onMouseMove(const Vector2D& pos) {}
+    virtual bool onMouseDown(const Vector2D& /*pos*/) { return false; }
+    virtual bool onMouseUp(const Vector2D& /*pos*/) { return false; }
+    virtual void onMouseMove(const Vector2D& /*pos*/) {}
     virtual void onMouseEnter() {}
     virtual void onMouseLeave() {}
     virtual void refresh() {}
@@ -29,7 +29,7 @@ public:
     void setMonitor(PHLMONITOR pMonitor) { m_pMonitor = pMonitor; }
     PHLMONITOR getMonitor() const { return m_pMonitor; }
 
-    bool contains(const Vector2D& pos) {
+    bool contains(const Vector2D& pos) const {
         return pos.x >= m_pos.x && pos.x <= m_pos.x + m_size.x &&
                pos.y >= m_pos.y && pos.y <= m_pos.y + m_size.y;
     }
