@@ -23,5 +23,8 @@ bool CoatPassElement::needsPrecomputeBlur() {
 }
 
 std::optional<CBox> CoatPassElement::boundingBox() {
-  return CBox{500, 10, 260, 50};
+  if (m_data.manager) {
+    return m_data.manager->getFullBounds();
+  }
+  return std::nullopt;
 }

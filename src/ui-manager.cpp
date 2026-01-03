@@ -20,7 +20,10 @@ UIManager::UIManager() {
     addElement(std::make_shared<PresetPicker>());
 }
 
-UIManager::~UIManager() {}
+UIManager::~UIManager() {
+    if (m_pCairoContext) cairo_destroy(m_pCairoContext);
+    if (m_pCairoSurface) cairo_surface_destroy(m_pCairoSurface);
+}
 
 static void onRender(void* self, SCallbackInfo& info, std::any data) {
     if (!g_pUIManager) return;
@@ -101,10 +104,14 @@ void UIManager::render() {
         if (!g_pCompositor->m_monitors.empty()) {
             auto pMon = g_pCompositor->m_monitors[0];
             if (pMon) {
-                double globalX = pMon->m_position.x + 500;
-                double globalY = pMon->m_position.y + 10;
-                CBox uiBox = {globalX, globalY, 260, 50};
-                g_pHyprRenderer->damageBox(uiBox);
+                std::lock_guard<std::mutex> lock(m_mutex);
+                for (auto& el : m_elements) {
+                    if (!el) continue;
+                    Vector2D pos = el->getPos();
+                    Vector2D size = el->getSize();
+                    CBox uiBox = {pMon->m_position.x + pos.x, pMon->m_position.y + pos.y, size.x, size.y};
+                    g_pHyprRenderer->damageBox(uiBox);
+                }
             }
         }
         m_needsDamage = false;
@@ -123,50 +130,71 @@ void UIManager::renderPass(PHLMONITOR pMonitor, float alpha) {
     int w = pMonitor->m_size.x;
     int h = pMonitor->m_size.y;
     
-    // Create Cairo Surface
-    cairo_surface_t* surface = cairo_image_surface_create(
-        CAIRO_FORMAT_ARGB32, w, h);
-    if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
-        Debug::log(ERR, "[HYPR-COAT] Failed to create cairo surface");
-        cairo_surface_destroy(surface);
-        return;
-    }
+    if (m_textureDirty) {
+        if (!m_pCairoSurface || cairo_image_surface_get_width(m_pCairoSurface) != w || cairo_image_surface_get_height(m_pCairoSurface) != h) {
+            if (m_pCairoContext) cairo_destroy(m_pCairoContext);
+            if (m_pCairoSurface) cairo_surface_destroy(m_pCairoSurface);
+            
+            m_pCairoSurface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+            m_pCairoContext = cairo_create(m_pCairoSurface);
+        }
 
-    cairo_t* cr = cairo_create(surface);
-    
-    // Clear background (transparent)
-    cairo_set_source_rgba(cr, 0, 0, 0, 0); 
-    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
-    cairo_paint(cr);
-    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-    
-    // Draw elements
-    for (auto& el : m_elements) {
-        el->draw(cr);
+        // Clear background (transparent)
+        cairo_set_source_rgba(m_pCairoContext, 0, 0, 0, 0); 
+        cairo_set_operator(m_pCairoContext, CAIRO_OPERATOR_CLEAR);
+        cairo_paint(m_pCairoContext);
+        cairo_set_operator(m_pCairoContext, CAIRO_OPERATOR_OVER);
+        
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            // Draw elements
+            for (auto& el : m_elements) {
+                if (el) el->draw(m_pCairoContext);
+            }
+        }
+        
+        cairo_surface_flush(m_pCairoSurface);
+        unsigned char* data = cairo_image_surface_get_data(m_pCairoSurface);
+        
+        if (!m_renderer) {
+            m_renderer = std::make_unique<Renderer>();
+        }
+        
+        m_renderer->updateTexture(data, w, h);
+        m_textureDirty = false;
     }
     
-    cairo_destroy(cr);
-    cairo_surface_flush(surface);
-    
-    unsigned char* data = cairo_image_surface_get_data(surface);
-    
-    if (!m_renderer) {
-        m_renderer = std::make_unique<Renderer>();
+    if (m_renderer) {
+        m_renderer->render(w, h);
     }
-    
-    m_renderer->updateTexture(data, w, h);
-    m_renderer->render(w, h);
-    
-    cairo_surface_destroy(surface);
 }
 
 void UIManager::addElement(std::shared_ptr<Element> element) {
     m_elements.push_back(element);
 }
 
+CBox UIManager::getFullBounds() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (m_elements.empty()) return {0, 0, 0, 0};
+    
+    double minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    for (auto& el : m_elements) {
+        if (!el) continue;
+        Vector2D pos = el->getPos();
+        Vector2D size = el->getSize();
+        minX = std::min(minX, pos.x);
+        minY = std::min(minY, pos.y);
+        maxX = std::max(maxX, pos.x + size.x);
+        maxY = std::max(maxY, pos.y + size.y);
+    }
+    
+    return {minX, minY, maxX - minX, maxY - minY};
+}
+
 void UIManager::damageUI() {
     // Set flag to request damage on next render
     m_needsDamage = true;
+    m_textureDirty = true;
 }
 
 Vector2D UIManager::globalToLocal(const Vector2D& globalPos) const {

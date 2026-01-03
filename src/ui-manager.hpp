@@ -2,6 +2,8 @@
 
 #include <memory>
 #include <vector>
+#include <mutex>
+#include <cairo/cairo.h>
 #include <hyprland/src/includes.hpp>
 #include <hyprland/src/SharedDefs.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
@@ -32,9 +34,11 @@ public:
     Vector2D globalToLocal(const Vector2D& globalPos) const;
 
     void addElement(std::shared_ptr<Element> element);
+    CBox getFullBounds() const;
 
 private:
     std::vector<std::shared_ptr<Element>> m_elements;
+    mutable std::mutex m_mutex;
     
     // Hooks
     SP<HOOK_CALLBACK_FN> m_renderHook;
@@ -44,10 +48,13 @@ private:
     
     std::unique_ptr<Renderer> m_renderer;
     bool m_needsDamage = true;
+    bool m_textureDirty = true;
+    
+    cairo_surface_t* m_pCairoSurface = nullptr;
+    cairo_t* m_pCairoContext = nullptr;
     
     // Monitor tracking for per-frame rendering
     PHLMONITOR m_currentFrameMonitor = nullptr;
 };
 
 extern std::unique_ptr<UIManager> g_pUIManager;
-
