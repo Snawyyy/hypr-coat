@@ -35,6 +35,7 @@ private:
     int m_eventFd[2];
     wl_event_source* m_eventSource = nullptr;
     std::atomic<bool> m_isFetching{false};
+    std::atomic<bool> m_stopFetch{false};
 
     void fetchPresetsAsync();
     void buildUI();

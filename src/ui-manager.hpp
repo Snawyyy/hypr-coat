@@ -10,6 +10,7 @@
 #include <hyprland/src/helpers/Monitor.hpp>
 #include "widgets/element.hpp"
 #include "renderer.hpp"
+#include "helpers/cairo-wrappers.hpp" // NEW
 
 extern void* PHANDLE;
 
@@ -51,8 +52,8 @@ private:
     bool m_textureDirty = true;
     bool m_clickThrough = true;
     
-    cairo_surface_t* m_pCairoSurface = nullptr;
-    cairo_t* m_pCairoContext = nullptr;
+    UniqueCairoSurface m_pCairoSurface;
+    UniqueCairoContext m_pCairoContext;
     
     // Monitor tracking for per-frame rendering
     PHLMONITOR m_currentFrameMonitor = nullptr;

@@ -237,9 +237,79 @@ Uses render hooks with pass elements:
 
 ---
 
-## Debugging Tips
+## Crash Prevention & Debugging
 
-1. Enable debug logs: `debug:disable_logs false`
-2. Enable damage logging: `debug:log_damage true`
-3. Check `journalctl --user -f` for crash logs
-4. Use `hyprctl plugins list` to verify loading
+Based on historical failures in `HyprCoat`, `Superglue`, and `InputForge`, follow these rules to maintain compositor stability.
+
+### 1. The "Dangling Thread" Trap (Unload Crash)
+
+**Symptom**: Compositor crashes instantly when you run `hyprctl plugin unload`.
+**Cause**: You have a background thread (e.g., `std::thread` or `std::async`) that is still running or "detached". When the plugin unloads, the code segment (shared library) is unmapped from memory. If the thread then tries to execute a single instruction or access a class member (`this->`), it hits unmapped memory.
+
+**Prevention**:
+- Never use `detach()` for plugin threads.
+- Use an `std::atomic<bool> m_stop` flag.
+- **Always `join()`** your threads in the plugin's deconstructor or elements' destructors.
+
+```cpp
+PresetPicker::~PresetPicker() {
+    m_stopFetch = true;
+    if (m_fetchThread.joinable()) m_fetchThread.join(); 
+}
+```
+
+### 2. UI Thread Deadlocks (Screen Freeze)
+
+**Symptom**: The mouse moves, but the screen is completely frozen. Toggling the UI causes a hard lock.
+**Cause**: You used a `std::mutex` in the UI thread (inside `draw()`, `onMouseMove()`, or `renderPass()`) and it was either locked twice (re-entrancy) or blocked by a background thread that is itself waiting on a UI resource.
+
+**Prevention**:
+- Avoid holding locks during long loops or complex drawing.
+- **Pattern**: Copy the data under a quick lock, then iterate over the copy.
+- If you must lock during drawing, ensures children don't call back into the parent attempting to lock again.
+
+```cpp
+std::vector<std::shared_ptr<Element>> childrenCopy;
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    childrenCopy = m_children;
+}
+for (auto& child : childrenCopy) child->draw(cr); // Safe
+```
+
+### 3. IPassElement Bounding Box Oversights
+
+**Symptom**: UI elements are "cut off" or flicker when moving windows.
+**Cause**: The `boundingBox()` method in your `IPassElement` returns a box smaller than what you are actually drawing. Hyprland will only redraw the region inside the bounding box.
+
+**Prevention**:
+- If you draw dynamic elements like "tether lines" to the mouse, your bounding box must encompass the entire possible range of that line.
+
+```cpp
+std::optional<CBox> CoatPassElement::boundingBox() {
+    // If drawing a tether to mouse, return the full monitor size
+    return CBox{0, 0, (double)m_pMonitor->m_size.x, (double)m_pMonitor->m_size.y};
+}
+```
+
+### 4. Math Type Conflicts (`std::clamp`)
+
+**Symptom**: Compilation fails with cryptic template errors or unexpected behavior.
+**Cause**: `std::clamp` is extremely strict about types. Passing a `double` and a `float` constant will fail to deduce types.
+
+**Prevention**:
+- Always cast to the target type explicitly.
+
+```cpp
+float intensity = std::clamp((float)(mouseDist / radius), 0.0f, 1.0f);
+```
+
+### 5. Wayland Event Loop Integration
+
+**Symptom**: Fetching data in a background thread works, but updating the UI is delayed or doesn't trigger.
+**Cause**: You are updating state in a background thread, but the main thread (Wayland loop) doesn't know it needs to redraw.
+
+**Prevention**:
+- Use a `pipe` and `wl_event_loop_add_fd`.
+- Write a byte to the pipe from the background thread.
+- Use the callback on the main thread to call `buildUI()` and `damageUI()`. This is the only thread-safe way to trigger UI updates from background work.

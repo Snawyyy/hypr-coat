@@ -2,22 +2,7 @@
 #include "../ui-manager.hpp"
 #include <pango/pangocairo.h>
 #include <cmath>
-#include <map>
-
-static std::map<std::string, cairo_surface_t*> s_surfaceCache;
-
-static cairo_surface_t* getSurface(const std::string& path) {
-    if (path.empty()) return nullptr;
-    if (s_surfaceCache.count(path)) return s_surfaceCache[path];
-    
-    cairo_surface_t* surface = cairo_image_surface_create_from_png(path.c_str());
-    if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
-        cairo_surface_destroy(surface);
-        return nullptr;
-    }
-    s_surfaceCache[path] = surface;
-    return surface;
-}
+#include "../managers/asset-manager.hpp" // NEW
 
 Button::Button(
     const Vector2D& pos,
@@ -47,7 +32,7 @@ void Button::drawRoundedRect(
 
 void Button::draw(cairo_t* cr) {
     std::string currentIcon = (m_pressed || m_hovered) && !m_activeIconPath.empty() ? m_activeIconPath : m_iconPath;
-    cairo_surface_t* surf = getSurface(currentIcon);
+    cairo_surface_t* surf = AssetManager::get()->getAsset(currentIcon);
 
     if (surf) {
         double imgW = cairo_image_surface_get_width(surf);

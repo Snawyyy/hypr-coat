@@ -24,8 +24,7 @@ UIManager::UIManager() {
 }
 
 UIManager::~UIManager() {
-    if (m_pCairoContext) cairo_destroy(m_pCairoContext);
-    if (m_pCairoSurface) cairo_surface_destroy(m_pCairoSurface);
+    // Resources are automatically cleaned up by unique_ptr
 }
 
 static void onRender(void* self, SCallbackInfo& info, std::any data) {
@@ -122,27 +121,27 @@ void UIManager::renderPass(PHLMONITOR pMonitor, float alpha) {
     int h = pMonitor->m_size.y;
     
     if (m_textureDirty) {
-        if (!m_pCairoSurface || cairo_image_surface_get_width(m_pCairoSurface) != w || cairo_image_surface_get_height(m_pCairoSurface) != h) {
-            if (m_pCairoContext) cairo_destroy(m_pCairoContext);
-            if (m_pCairoSurface) cairo_surface_destroy(m_pCairoSurface);
-            m_pCairoSurface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
-            m_pCairoContext = cairo_create(m_pCairoSurface);
+        if (!m_pCairoSurface || cairo_image_surface_get_width(m_pCairoSurface.get()) != w || cairo_image_surface_get_height(m_pCairoSurface.get()) != h) {
+            // Unique pointers automatically destroy old objects when assigned new ones
+            m_pCairoSurface = makeUniqueCairoSurface(CAIRO_FORMAT_ARGB32, w, h);
+            m_pCairoContext = makeUniqueCairoContext(m_pCairoSurface.get());
         }
 
-        cairo_set_source_rgba(m_pCairoContext, 0, 0, 0, 0); 
-        cairo_set_operator(m_pCairoContext, CAIRO_OPERATOR_CLEAR);
-        cairo_paint(m_pCairoContext);
-        cairo_set_operator(m_pCairoContext, CAIRO_OPERATOR_OVER);
+        cairo_t* cr = m_pCairoContext.get();
+        cairo_set_source_rgba(cr, 0, 0, 0, 0); 
+        cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+        cairo_paint(cr);
+        cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
         
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             for (auto& el : m_elements) {
-                if (el && el->isVisible() && el->getMonitor() == pMonitor) el->draw(m_pCairoContext);
+                if (el && el->isVisible() && el->getMonitor() == pMonitor) el->draw(cr);
             }
         }
         
-        cairo_surface_flush(m_pCairoSurface);
-        unsigned char* data = cairo_image_surface_get_data(m_pCairoSurface);
+        cairo_surface_flush(m_pCairoSurface.get());
+        unsigned char* data = cairo_image_surface_get_data(m_pCairoSurface.get());
         if (!m_renderer) m_renderer = std::make_unique<Renderer>();
         m_renderer->updateTexture(data, w, h);
         m_textureDirty = false;
