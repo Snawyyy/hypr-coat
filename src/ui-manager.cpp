@@ -8,7 +8,7 @@
 #include "renderer.hpp"
 #include "widgets/box.hpp"
 #include "widgets/button.hpp"
-#include <hyprland/src/debug/Log.hpp>
+
 #include <cairo/cairo.h>
 
 std::unique_ptr<UIManager> g_pUIManager;
@@ -77,7 +77,7 @@ static void onMouseMoveHook(void* /*self*/, SCallbackInfo& /*info*/, std::any /*
 }
 
 void UIManager::init() {
-    Debug::log(LOG, "[HYPR-COAT] UIManager::init() called");
+    // Debug::log(LOG, "[HYPR-COAT] UIManager::init() called");
     m_renderHook = HyprlandAPI::registerCallbackDynamic(
         PHANDLE, "render", onRender);
     m_mouseButtonHook = HyprlandAPI::registerCallbackDynamic(

@@ -1,11 +1,11 @@
 #include "renderer.hpp"
-#include <hyprland/src/debug/Log.hpp>
+
 #include <hyprland/src/render/OpenGL.hpp>
 #include <libdrm/drm_fourcc.h>
 
 void Renderer::updateTexture(unsigned char* data, int w, int h) {
     if (!data) {
-        Debug::log(ERR, "[HYPR-COAT] updateTexture called with null data!");
+        // Debug::log(ERR, "[HYPR-COAT] updateTexture called with null data!");
         return;
     }
 
@@ -28,7 +28,7 @@ void Renderer::updateTexture(unsigned char* data, int w, int h) {
 
 void Renderer::render(int w, int h) {
     if (!m_texture) {
-        Debug::log(WARN, "[HYPR-COAT] render: no texture to render");
+        // Debug::log(WARN, "[HYPR-COAT] render: no texture to render");
         return;
     }
 
@@ -38,6 +38,4 @@ void Renderer::render(int w, int h) {
     
     if (g_pHyprOpenGL)
         g_pHyprOpenGL->renderTexture(m_texture, box, texData);
-    else
-        Debug::log(ERR, "[HYPR-COAT] g_pHyprOpenGL is null!");
 }

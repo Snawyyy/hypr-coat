@@ -1,44 +1,45 @@
 #pragma once
+
 #include "../widgets/element.hpp"
 #include <vector>
 #include <memory>
 #include <string>
-#include <thread>
 #include <mutex>
 #include <atomic>
-#include <wayland-server-core.h>
 
+/**
+ * Radial preset picker for EasyEffects.
+ * Uses SocketManager for centralized app communication.
+ */
 class PresetPicker : public Element {
-public:
-    PresetPicker();
-    ~PresetPicker();
-    
-    // Element overrides
-    void draw(cairo_t* cr) override;
-    bool onMouseDown(const Vector2D& pos) override;
-    bool onMouseUp(const Vector2D& pos) override;
-    void onMouseEnter() override;
-    void onMouseLeave() override;
-    void onMouseMove(const Vector2D& pos) override;
-    void refresh() override;
-    void toggle() override;
+ public:
+  PresetPicker();
+  ~PresetPicker() override = default;  // No manual cleanup needed!
 
-    void refreshPresets();
-    int onEvent(int fd, uint32_t mask);
+  // Element overrides
+  void draw(cairo_t* cr) override;
+  bool onMouseDown(const Vector2D& pos) override;
+  bool onMouseUp(const Vector2D& pos) override;
+  void onMouseEnter() override;
+  void onMouseLeave() override;
+  void onMouseMove(const Vector2D& pos) override;
+  void refresh() override;
+  void toggle() override;
 
-private:
-    std::vector<std::shared_ptr<Element>> m_children;
-    std::vector<std::string> m_fetchedPresets;
-    std::mutex m_mutex;
-    std::thread m_fetchThread;
-    
-    int m_eventFd[2];
-    wl_event_source* m_eventSource = nullptr;
-    std::atomic<bool> m_isFetching{false};
-    std::atomic<bool> m_stopFetch{false};
+  void refreshPresets();
 
-    void fetchPresetsAsync();
-    void buildUI();
+ private:
+  // Thread-safe preset access
+  void setPresets(const std::vector<std::string>& presets);
+  std::vector<std::string> getPresets() const;
 
-    Vector2D m_center = {0, 0};
+  // UI building
+  void buildUI();
+
+  // State
+  std::vector<std::shared_ptr<Element>> m_children;
+  std::vector<std::string> m_presets;
+  mutable std::mutex m_mutex;
+  std::atomic<bool> m_isFetching{false};
+  Vector2D m_center{0, 0};
 };

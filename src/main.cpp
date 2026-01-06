@@ -6,7 +6,7 @@
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/config/ConfigManager.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
-#include <hyprland/src/debug/Log.hpp>
+
 #include "ui-manager.hpp"
 
 // Global pointer for the plugin handle
@@ -20,7 +20,7 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     PHANDLE = handle;
 
-    Debug::log(LOG, "[HYPR-COAT] Initializing");
+    // Debug::log(LOG, "[HYPR-COAT] Initializing");
 
     const std::string NAME = "HyprCoat";
     const std::string DESCRIPTION = "UI Manager for Hyprland";
@@ -42,13 +42,13 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         return SDispatchResult{};
     });
 
-    Debug::log(LOG, "[HYPR-COAT] Initialized successfully");
+    // Debug::log(LOG, "[HYPR-COAT] Initialized successfully");
 
     return {NAME, DESCRIPTION, AUTHOR, VERSION};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
-    Debug::log(LOG, "[HYPR-COAT] Unloading plugin...");
+    // Debug::log(LOG, "[HYPR-COAT] Unloading plugin...");
     
     // IMPORTANT: Destroy UIManager first - this clears hooks 
     // and stops threads BEFORE we touch the render pass
@@ -60,5 +60,5 @@ APICALL EXPORT void PLUGIN_EXIT() {
     }
     
     HyprlandAPI::removeDispatcher(PHANDLE, "coat:toggle");
-    Debug::log(LOG, "[HYPR-COAT] Plugin unloaded");
+    // Debug::log(LOG, "[HYPR-COAT] Plugin unloaded");
 }
