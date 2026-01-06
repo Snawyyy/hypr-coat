@@ -1,14 +1,10 @@
-# Build artifacts
 build/
-
-# IDE files
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# Compiled objects
-*.o
 *.so
-*.a
+*.o
+*.d
+CMakeCache.txt
+CMakeFiles/
+Makefile
+cmake_install.cmake
+install_manifest.txt
+*.log
