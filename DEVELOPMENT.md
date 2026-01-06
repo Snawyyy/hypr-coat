@@ -313,3 +313,86 @@ float intensity = std::clamp((float)(mouseDist / radius), 0.0f, 1.0f);
 - Use a `pipe` and `wl_event_loop_add_fd`.
 - Write a byte to the pipe from the background thread.
 - Use the callback on the main thread to call `buildUI()` and `damageUI()`. This is the only thread-safe way to trigger UI updates from background work.
+
+### 6. Plugin Hot-Reload Doesn't Work
+
+**Symptom**: After `hyprctl plugin unload` + `load`, your changes don't take effect, or the plugin behaves inconsistently.
+**Cause**: Hyprland's plugin system doesn't cleanly unload shared libraries from memory. The old `.so` may remain cached, and global state can persist.
+
+**Prevention**:
+- **Always restart Hyprland** to test plugin changes reliably.
+- For iterative development, use a **nested Hyprland instance** (see below).
+- If you must hot-reload, change the plugin name (e.g., `superglue_v2.so`) to force a fresh load.
+
+### 7. Multi-Plugin State Desync (IPC)
+
+**Symptom**: Plugin A sends data to Plugin B via IPC (file, socket), but Plugin B doesn't react or uses wrong data.
+**Cause**: If plugins are reloaded at different times, they may have different window pointer addresses. Plugin A sends `0x12345` but Plugin B has the window registered as `0x67890`.
+
+**Prevention**:
+- Use **window identifiers that survive reloads** (e.g., window class + title hash, or Hyprland's internal address from `hyprctl clients`).
+- If using pointer addresses, ensure both plugins are loaded/reloaded together.
+- For file-based IPC, have the receiver log what it receives to debug mismatches.
+
+```cpp
+// Good: Use stable identifier
+std::string windowId = pWindow->m_initialClass + ":" + pWindow->m_initialTitle;
+
+// Risky: Pointer changes on reload
+std::string windowId = std::format("0x{:x}", (uintptr_t)pWindow.get());
+```
+
+---
+
+## Nested Testing Environment
+
+For rapid plugin development without crashing your main session, use a nested Hyprland instance.
+
+### Setup Script (`~/hypr_test/test_plugins.sh`)
+
+```bash
+#!/bin/bash
+set -e
+
+BASE_DIR="/home/snawy/hypr_test"
+PLUGINS_DIR="$BASE_DIR/plugins"
+
+# Auto-detect the actual Wayland socket (don't trust $WAYLAND_DISPLAY)
+find_wayland_display() {
+    local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    for sock in "$runtime_dir"/wayland-*; do
+        if [ -S "$sock" ] && [[ ! "$sock" == *.lock ]]; then
+            basename "$sock"
+            return 0
+        fi
+    done
+    return 1
+}
+
+export WAYLAND_DISPLAY=$(find_wayland_display)
+export AQ_BACKEND=wayland
+export WLR_NO_HARDWARE_CURSORS=1
+export HYPRLAND_INSTANCE_SIGNATURE="nested_test_$(date +%s)"
+
+# Build plugins, generate config, launch
+# ... (see ~/hypr_test/test_plugins.sh for full implementation)
+
+Hyprland -c "$RUNTIME_CONFIG"
+```
+
+### Key Environment Variables
+
+| Variable | Value | Purpose |
+|----------|-------|---------|
+| `AQ_BACKEND` | `wayland` | Force Aquamarine to use Wayland backend |
+| `WLR_NO_HARDWARE_CURSORS` | `1` | Fix cursor issues on Nvidia |
+| `HYPRLAND_INSTANCE_SIGNATURE` | unique string | Isolate nested instance |
+
+### Common Pitfalls
+
+1. **Stale `WAYLAND_DISPLAY`**: The socket name can change. Always auto-detect it.
+2. **Parent plugins intercept input**: Unload plugins from parent before testing:
+   ```bash
+   hyprctl plugin unload /path/to/plugin.so
+   ```
+3. **Apps launch in parent**: They inherit `WAYLAND_DISPLAY`. Use `exec-once = sleep 1 && app` to let nested Hyprland set its own socket first.
